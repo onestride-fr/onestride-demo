@@ -1,0 +1,49 @@
+name: Publier OneStride Démo
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: '17 * * * *'
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: onestride-demo-pages
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          repository: onestride-fr/stride
+          ref: main
+          path: source
+          persist-credentials: false
+      - name: Construire OneStride Démo
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir stage
+          git -C source archive --format=tar HEAD demo2 animation-lab | tar -xf - -C stage
+          rm -rf stage/demo2/tests
+          python3 source/ops/build-stride-demo-catalogue.py stage/demo2
+          python3 source/ops/build-stride-lab-cards.py stage/demo2 stage/animation-lab
+          sed -i 's|coach-demo2-|stride-demo-current-|g' stage/demo2/sw.js
+          mv stage/demo2 site
+          test -s site/index.html
+          test -s site/sw.js
+          git -C source rev-parse HEAD > site/BUILD.txt
+          touch site/.nojekyll
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+      - uses: actions/deploy-pages@v4
+        id: deploy
